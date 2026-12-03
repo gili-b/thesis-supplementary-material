@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive DeGroot Convergence Simulator</title>
+  <style>
+    /* Visual system shared with the Chapter 2 strategic proxy voting supplement. */
+    :root {
+      --ink:#182b39; --muted:#5c6f7c; --border:#dce4e8;
+      --bg:#f4f7f8; --white:#fff; --blue:#256b9a;
+      --green:#187654; --gold:#a65e09; --purple:#7554a4;
+    }
+    * { box-sizing:border-box; }
+    body {
+      margin:0; background:var(--bg); color:var(--ink);
+      font:14px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    }
+    .wrap { max-width:1250px; margin:auto; padding:24px; }
+    h1 { font-size:clamp(23px,3vw,34px); letter-spacing:-.035em; margin:4px 0 5px; }
+    h2 { font-size:17px; margin:0 0 10px; }
+    h3 { font-size:14px; margin:0 0 6px; }
+    p { margin:6px 0 12px; }
+    small, .muted { color:var(--muted); }
+    .eyebrow { text-transform:uppercase; letter-spacing:.13em; font-size:11px; font-weight:750; color:var(--blue); }
+    .hero { margin-bottom:14px; }
+    .hero p { color:var(--muted); }
+    .pillrow { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 0; }
+    .pill { display:inline-block; border:1px solid #d3dfe6; padding:2px 7px; border-radius:99px; font-size:11px; color:#486477; }
+    .controls, .metrics, .panels, .footer-card { margin-bottom:14px; }
+    .controls { display:grid; grid-template-columns:minmax(0,1fr) 330px; gap:14px; }
+    .card { background:white; border:1px solid var(--border); border-radius:12px; padding:16px; min-width:0; }
+    .section-title { display:flex; justify-content:space-between; gap:8px; align-items:baseline; margin-bottom:10px; }
+    .section-title h2 { margin:0 0 5px; }
+    .control-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; align-items:start; }
+    .field { display:flex; flex-direction:column; gap:3px; min-width:0; }
+    label { font-size:12px; font-weight:650; color:#425666; }
+    button, select, input { font:inherit; color:inherit; }
+    button, select { background:white; border:1px solid #c8d4dc; border-radius:7px; padding:7px 10px; }
+    button { cursor:pointer; font-weight:600; }
+    button:hover { background:#eef3f6; }
+    button:disabled { opacity:.45; cursor:default; }
+    button.primary { background:#215f87; color:white; border-color:#215f87; }
+    button.primary:hover { background:#184c6f; }
+    button.warn { color:#963f3f; }
+    select { width:100%; max-width:100%; min-width:0; }
+    input[type="range"] { width:100%; margin:4px 0; accent-color:var(--blue); cursor:pointer; }
+    .range-val { font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
+    .button-row { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; align-items:center; }
+    .selected-box { display:grid; gap:8px; align-content:start; }
+    .selected-box .section-title { margin-bottom:0; }
+    .selected-summary { background:#f3f7fa; border-radius:8px; padding:10px 12px; }
+    .mini-note { color:var(--muted); font-size:12px; }
+    .controls > .card:first-child > .mini-note { background:#f5f7fa; border-left:3px solid #a5b5c5; padding:8px 11px; color:#405462; }
+    .metrics-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+    .metric { background:#f3f7fa; border-radius:8px; padding:10px 12px; }
+    .metric .k { font-size:11px; color:var(--muted); }
+    .metric .v { font-size:22px; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+    .panels { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+    .panel-title { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:8px; flex-wrap:wrap; }
+    .panel-title h3 { font-size:17px; margin:0 0 5px; }
+    .subtitle { color:var(--muted); font-size:12px; }
+    .viz-wrap { min-width:0; }
+    svg.graph { width:100%; height:auto; aspect-ratio:560/430; display:block; overflow:visible; }
+    svg text { font-family:system-ui,sans-serif; }
+    canvas.plot { width:100%; height:auto; aspect-ratio:530/190; display:block; background:white; margin-top:10px; }
+    .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:11px; color:var(--muted); margin:8px 0; align-items:center; }
+    .swatch { width:90px; height:12px; border-radius:99px; border:1px solid #d3dfe6; background:linear-gradient(90deg,rgb(49,130,246),rgb(245,247,251),rgb(229,73,73)); }
+    .stat-strip { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:10px; }
+    .stat-box { background:#f3f7fa; border-radius:8px; padding:10px 12px; font-size:12px; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+    .status { min-height:40px; padding:8px 10px; background:#eaf5ee; color:#176143; border-radius:7px; font-size:12px; margin-top:10px; overflow-wrap:anywhere; }
+    .status.warn { background:#fff4e5; color:#8a4c04; }
+    .formula { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; background:#f5f7fa; border-left:3px solid #a5b5c5; padding:8px 11px; color:#405462; font-size:12px; overflow-wrap:anywhere; }
+    .footer-card p, .footer-card li { color:var(--ink); }
+    ul { margin-top:8px; padding-left:22px; }
+    .tight { margin-bottom:0; }
+    .footer-card .small { color:var(--muted); font-size:12px; }
+    .node-label { font-size:11px; fill:var(--ink); pointer-events:none; }
+    .node-circle { cursor:pointer; }
+    .node-ring { fill:none; stroke:var(--ink); stroke-width:2.5; pointer-events:none; }
+    .group-label { fill:var(--muted); font-size:12px; font-weight:600; }
+    .edge.complete { stroke:#94a3b8; stroke-opacity:.22; }
+    .edge.bridge { stroke:#64748b; stroke-opacity:.42; }
+    .edge.inner { stroke:#94a3b8; stroke-opacity:.30; }
+    button:focus-visible,input:focus-visible,select:focus-visible { outline:2px solid #256b9a; outline-offset:2px; }
+    @media(max-width:1100px) { .control-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media(max-width:950px) {
+      .controls,.panels { grid-template-columns:1fr; }
+      .control-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+      svg.graph { max-height:430px; }
+    }
+    @media(max-width:650px) {
+      .wrap { padding:12px; } .card { padding:12px; }
+      .control-grid,.metrics-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .legend { gap:8px; }
+    }
+    @media(max-width:360px) { .stat-strip { grid-template-columns:1fr; } }
+
+    /* Keep the active controls within reach of both visualizations. */
+    .workspace { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:14px; align-items:start; margin-bottom:14px; }
+    .visual-stack,.sidebar { display:grid; gap:14px; min-width:0; align-content:start; }
+    .visual-stack > section { margin-bottom:0; }
+    .sidebar { position:sticky; top:12px; max-height:calc(100vh - 24px); max-height:calc(100dvh - 24px); overflow-y:auto; scrollbar-width:thin; }
+    .live-controls { display:grid; gap:12px; }
+    .playback,.opinion-editor { min-width:0; }
+    .playback-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:4px; }
+    .setup-link { display:none; color:var(--blue); font-size:11px; }
+    .live-controls h2,.setup h2 { margin-bottom:8px; }
+    .live-controls .button-row { margin:0 0 10px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .live-controls .button-row button { white-space:nowrap; padding:7px 6px; }
+    .opinion-editor { border-top:1px solid var(--border); padding-top:12px; }
+    .editor-tip { margin-bottom:8px; }
+    .selected-summary { margin-bottom:8px; padding:6px 9px; }
+    .setup .control-grid { grid-template-columns:1fr; gap:10px; }
+    .setup .button-row { margin-top:10px; }
+    .setup .button-row button { flex:1 1 auto; }
+    .model-checks .formula { margin:0; }
+    .metrics .section-title { margin-bottom:6px; }
+    .metrics .section-title h2 { margin:0; }
+    .metrics .section-title > div { display:flex; align-items:baseline; gap:8px 12px; flex-wrap:wrap; }
+    .metrics { padding:12px; }
+    .model-checks .pillrow { margin:0 0 10px; }
+    .hero p { margin:6px 0 0; }
+    .metric { padding:8px 10px; }
+    .metric .v { font-size:20px; }
+    .panels { align-items:stretch; }
+    .panel-title { min-height:54px; align-content:start; }
+    svg.graph { aspect-ratio:560/330; max-height:none; }
+    .stat-strip { grid-template-columns:1fr; }
+    .stat-box { padding:8px 10px; }
+    @media(max-width:1050px) {
+      .workspace { grid-template-columns:minmax(0,1fr); }
+      .sidebar { display:contents; }
+      .setup { grid-row:3; scroll-margin-top:260px; }
+      .setup-link { display:inline; }
+      .setup .control-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+      .setup .button-row button { flex:0 1 auto; }
+      .live-controls { grid-row:1; position:sticky; top:0; z-index:10; grid-template-columns:1fr 1fr; gap:12px; box-shadow:0 4px 10px #182b3910; }
+      .visual-stack { grid-row:2; }
+      .opinion-editor { border-top:0; border-left:1px solid var(--border); padding:0 0 0 12px; }
+      .live-controls .button-row { display:flex; gap:6px; margin-bottom:6px; }
+      .live-controls .button-row button { padding:5px 8px; }
+      .panels { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .panel-title { min-height:0; }
+      .stat-strip { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    }
+    @media(max-width:650px) {
+      .setup .control-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .live-controls { padding:10px; gap:8px; }
+      .live-controls h2 { font-size:14px; margin-bottom:5px; }
+      .live-controls .button-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }
+      .live-controls .button-row button { font-size:12px; padding:5px 2px; }
+      .live-controls .field { gap:0; }
+      .live-controls .range-val,.live-controls label,.editor-tip { font-size:11px; }
+      .opinion-editor { padding-left:8px; }
+      .selected-summary { padding:4px 6px; font-size:12px; margin-bottom:4px; }
+      .selected-summary .mini-note { font-size:11px; }
+      .editor-tip { margin-bottom:4px; }
+      .panels { grid-template-columns:1fr; }
+      .stat-strip { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    }
+    @media(max-width:360px) { .stat-strip { grid-template-columns:1fr; } }
+    /* Avoid an oversized sticky region on short landscape screens. */
+    @media(max-width:1050px) and (max-height:420px) { .live-controls { position:static; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <section class="hero">
+      <div class="eyebrow">Interactive thesis supplement · Chapter 3</div>
+      <h1>Interactive DeGroot Convergence Simulator</h1>
+      <p>Compare opinion convergence on two connected committee-induced voter graphs with the same initial electorate.</p>
+    </section>
+
+    <div class="workspace">
+      <div class="visual-stack">
+    <section class="metrics card">
+      <div class="section-title">
+        <div>
+          <h2>Global comparison</h2>
+          <small>Shared initial data; topology is the only structural difference.</small>
+        </div>
+      </div>
+      <div class="metrics-grid">
+        <div class="metric">
+          <div class="k">Iteration</div>
+          <div class="v" id="metricT">0</div>
+        </div>
+        <div class="metric">
+          <div class="k">Global arithmetic mean</div>
+          <div class="v" id="metricMean">0.500</div>
+        </div>
+        <div class="metric">
+          <div class="k">Complete graph Cheeger h(G)</div>
+          <div class="v" id="metricHComplete">5</div>
+        </div>
+        <div class="metric">
+          <div class="k">Bridge graph Cheeger h(G)</div>
+          <div class="v" id="metricHBridge">0.200</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panels">
+      <div class="card">
+        <div class="panel-title">
+          <div>
+            <h3>Bottlenecked committee graph</h3>
+            <div class="subtitle">Two copies of K<sub>x</sub> joined by one bridge edge</div>
+          </div>
+          <div class="subtitle">Committee C<sub>B</sub> = {a,b,c}</div>
+        </div>
+        <div class="viz-wrap">
+          <svg id="graphBridge" class="graph" viewBox="0 15 560 330" aria-label="Bridge graph visualization"></svg>
+          <canvas id="plotBridge" class="plot" width="530" height="190"></canvas>
+          <div class="legend">
+            <span>Opinion color</span><span class="swatch"></span><span>low → neutral → high</span>
+          </div>
+          <div class="stat-strip">
+            <div class="stat-box" id="statsBridgeWeights"></div>
+            <div class="stat-box" id="statsBridgeDynamic"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="panel-title">
+          <div>
+            <h3>Cohesive committee graph</h3>
+            <div class="subtitle">Complete graph K<sub>2x</sub></div>
+          </div>
+          <div class="subtitle">Any committee containing d</div>
+        </div>
+        <div class="viz-wrap">
+          <svg id="graphComplete" class="graph" viewBox="0 15 560 330" aria-label="Complete graph visualization"></svg>
+          <canvas id="plotComplete" class="plot" width="530" height="190"></canvas>
+          <div class="legend">
+            <span>Opinion color</span><span class="swatch"></span><span>low → neutral → high</span>
+          </div>
+          <div class="stat-strip">
+            <div class="stat-box" id="statsCompleteWeights"></div>
+            <div class="stat-box" id="statsCompleteDynamic"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+      <section class="card model-checks">
+        <h2>Model conventions</h2>
+      <div class="pillrow">
+        <span class="pill">Exact synchronous update: <strong>x(t+1)=P<sup>(β)</sup>x(t)</strong></span>
+        <span class="pill">Homogeneous edge weight: <strong>β/(n−1)</strong></span>
+        <span class="pill">Default manuscript value: <strong>β = 1/2</strong></span>
+        <span class="pill">Same electorate, same initial vector, two topologies</span>
+      </div>
+
+        <div class="formula">P<sub>ij</sub> = β/(n−1) on graph edges; &nbsp; P<sub>ii</sub> = 1 − β d<sub>i</sub>/(n−1)</div>
+        <div id="sanityStatus" class="status">Sanity checks not run yet.</div>
+      </section>
+      </div>
+      <aside class="sidebar" aria-label="Simulation controls">
+        <section class="card live-controls">
+          <div class="playback">
+            <div class="playback-heading"><h2>Dynamics</h2><a class="setup-link" href="#modelSetup">Model settings</a></div>
+        <div class="button-row">
+          <button id="playBtn" class="primary">Play</button>
+          <button id="stepBtn">Step once</button>
+          <button id="step10Btn">Step 10</button>
+          <button id="resetRunBtn">Reset run</button>
+        </div>
+          <div class="field">
+            <label for="speedSlider">Animation speed</label>
+            <input id="speedSlider" type="range" min="1" max="60" step="1" value="8" />
+            <div class="range-val"><span id="speedVal">8</span> updates / second</div>
+          </div>
+          </div>
+          <div class="opinion-editor">
+            <h2>Opinion editor</h2>
+            <div class="mini-note editor-tip">Click any voter in either graph to edit its initial opinion in both graphs.</div>
+        <div class="selected-summary" id="selectedSummary">
+          <strong>Selected voter:</strong> <span id="selectedName">v1</span><br />
+          <span class="mini-note" id="selectedRole">Left clique</span>
+        </div>
+        <div class="field">
+          <label for="opinionSlider">Initial opinion of selected voter</label>
+          <input id="opinionSlider" type="range" min="0" max="1" step="0.01" value="0.15" />
+          <div class="range-val">Opinion = <span id="opinionVal">0.15</span></div>
+        </div>
+          </div>
+        </section>
+        <section class="card setup" id="modelSetup">
+          <h2>Electorate &amp; model</h2>
+        <div class="control-grid">
+          <div class="field">
+            <label for="xSlider">Clique size x (n = 2x)</label>
+            <input id="xSlider" type="range" min="2" max="10" step="1" value="5" />
+            <div class="range-val"><span id="xVal">5</span> per group → <span id="nVal">10</span> voters total</div>
+          </div>
+          <div class="field">
+            <label for="betaSlider">β (global susceptibility)</label>
+            <input id="betaSlider" type="range" min="0.05" max="0.95" step="0.05" value="0.5" />
+            <div class="range-val">β = <span id="betaVal">0.50</span></div>
+          </div>
+          <div class="field">
+            <label for="presetSelect">Initial opinion preset</label>
+            <select id="presetSelect">
+              <option value="opposed" selected>Opposed groups</option>
+              <option value="random">Random</option>
+              <option value="gradient">Left-to-right gradient</option>
+              <option value="alternating">Alternating extremes</option>
+              <option value="bridge_shock">Bridge-node shock</option>
+            </select>
+          </div>
+        </div>
+          <div class="button-row">
+          <button id="applyPresetBtn" class="secondary">Apply preset</button>
+          <button id="resetAllBtn" class="warn">Reset opinions & run</button>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <section class="footer-card card">
+      <div class="section-title">
+        <div>
+          <h2>Reading the visualization</h2>
+          <small>The simulator shows trajectory-specific DeGroot convergence, not formal worst-case mixing time.</small>
+        </div>
+      </div>
+      <p>
+        This one-page companion app compares the exact committee-induced DeGroot process on two graphs from the paper’s main CONS-vs-CHEEGER example:
+        a complete voter graph and two dense voter groups connected by a single bridge. Both are connected, so both reach global consensus; the key difference is how long disagreement persists.
+      </p>
+      <ul>
+        <li><strong>Both graphs are connected</strong>, so every voter converges to the same arithmetic mean of the initial opinion vector.</li>
+        <li>In the <strong>complete graph</strong>, each disagreement is transmitted through many edges, so consensus happens quickly.</li>
+        <li>In the <strong>bridge graph</strong>, each clique averages internally very fast, but inter-group disagreement crosses only one edge and therefore persists much longer.</li>
+        <li><strong>CHEEGER</strong> captures the bottleneck: here <span id="footHComplete">h(K<sub>2x</sub>) = 5</span> while <span id="footHBridge">h(bridge) = 1/5</span>.</li>
+      </ul>
+      <p class="tight small">
+        This page is self-contained, anonymous, and uses the exact positive-averaging synchronous update rule from the handoff. No external libraries or network calls are required.
+      </p>
+    </section>
+  </div>
+
+  <script>
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const state = {
+      x: 5,
+      beta: 0.5,
+      speed: 8,
+      selected: 0,
+      t: 0,
+      running: false,
+      timer: null,
+      positions: [],
+      graphs: {},
+      initialOpinions: [],
+      currentBridge: [],
+      currentComplete: [],
+      historyBridge: [],
+      historyComplete: [],
+      colors: []
+    };
+
+    const el = {};
+    [
+      'xSlider','betaSlider','speedSlider','presetSelect','applyPresetBtn','playBtn','stepBtn','step10Btn','resetRunBtn','resetAllBtn',
+      'xVal','nVal','betaVal','speedVal','selectedName','selectedRole','opinionSlider','opinionVal','sanityStatus',
+      'metricT','metricMean','metricHComplete','metricHBridge','graphBridge','graphComplete','plotBridge','plotComplete',
+      'statsBridgeWeights','statsBridgeDynamic','statsCompleteWeights','statsCompleteDynamic','selectedSummary','footHComplete','footHBridge'
+    ].forEach(id => el[id] = document.getElementById(id));
+
+    function n() { return 2 * state.x; }
+    function bridgeLeftIndex() { return state.x - 1; }
+    function bridgeRightIndex() { return state.x; }
+
+    function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+    function fmt(v, d = 3) { return Number(v).toFixed(d); }
+    function mean(arr) { return arr.reduce((a,b)=>a+b,0) / arr.length; }
+    function disagreement(arr) {
+      const m = mean(arr);
+      return arr.reduce((s,v)=>s + Math.abs(v - m), 0) / arr.length;
+    }
+    function groupMean(arr, start, end) {
+      let s = 0;
+      for (let i = start; i < end; i++) s += arr[i];
+      return s / (end - start);
+    }
+    function opinionToColor(v) {
+      const x = clamp01(v);
+      const low = [49,130,246];
+      const mid = [245,247,251];
+      const high = [229,73,73];
+      let c;
+      if (x <= 0.5) {
+        const t = x / 0.5;
+        c = low.map((a,i) => Math.round(a + t * (mid[i] - a)));
+      } else {
+        const t = (x - 0.5) / 0.5;
+        c = mid.map((a,i) => Math.round(a + t * (high[i] - a)));
+      }
+      return `rgb(${c[0]},${c[1]},${c[2]})`;
+    }
+    function voterLabel(i) { return `v${i+1}`; }
+    function roleLabel(i) {
+      if (i < state.x) return i === bridgeLeftIndex() ? 'Left clique (bridge endpoint)' : 'Left clique';
+      return i === bridgeRightIndex() ? 'Right clique (bridge endpoint)' : 'Right clique';
+    }
+    function generatePositions() {
+      const leftCenter = {x: 165, y: 210};
+      const rightCenter = {x: 395, y: 210};
+      const radius = state.x <= 4 ? 70 : state.x <= 7 ? 84 : 96;
+      const pos = [];
+      for (let i = 0; i < state.x; i++) {
+        const angle = -Math.PI/2 + (2*Math.PI*i/state.x);
+        pos.push({
+          x: leftCenter.x + radius * Math.cos(angle),
+          y: leftCenter.y + radius * Math.sin(angle)
+        });
+      }
+      for (let i = 0; i < state.x; i++) {
+        const angle = -Math.PI/2 + (2*Math.PI*i/state.x);
+        pos.push({
+          x: rightCenter.x + radius * Math.cos(angle),
+          y: rightCenter.y + radius * Math.sin(angle)
+        });
+      }
+      state.positions = pos;
+    }
+    function buildGraphBridge() {
+      const N = n();
+      const edges = [];
+      const adj = Array.from({length: N}, () => Array(N).fill(0));
+      for (let a = 0; a < state.x; a++) {
+        for (let b = a + 1; b < state.x; b++) {
+          edges.push({u:a, v:b, cls:'inner'});
+          adj[a][b] = adj[b][a] = 1;
+        }
+      }
+      for (let a = state.x; a < N; a++) {
+        for (let b = a + 1; b < N; b++) {
+          edges.push({u:a, v:b, cls:'inner'});
+          adj[a][b] = adj[b][a] = 1;
+        }
+      }
+      const u = bridgeLeftIndex();
+      const v = bridgeRightIndex();
+      edges.push({u, v, cls:'bridge'});
+      adj[u][v] = adj[v][u] = 1;
+      return {edges, adj};
+    }
+    function buildGraphComplete() {
+      const N = n();
+      const edges = [];
+      const adj = Array.from({length: N}, () => Array(N).fill(0));
+      for (let i = 0; i < N; i++) {
+        for (let j = i + 1; j < N; j++) {
+          edges.push({u:i, v:j, cls:'complete'});
+          adj[i][j] = adj[j][i] = 1;
+        }
+      }
+      return {edges, adj};
+    }
+    function buildP(adj) {
+      const N = n();
+      const edgeW = state.beta / (N - 1);
+      const P = Array.from({length: N}, () => Array(N).fill(0));
+      for (let i = 0; i < N; i++) {
+        let deg = 0;
+        for (let j = 0; j < N; j++) if (adj[i][j]) deg++;
+        for (let j = 0; j < N; j++) {
+          if (i !== j && adj[i][j]) P[i][j] = edgeW;
+        }
+        P[i][i] = 1 - state.beta * deg / (N - 1);
+      }
+      return P;
+    }
+    function applyP(P, xVec) {
+      const N = n();
+      const next = Array(N).fill(0);
+      for (let i = 0; i < N; i++) {
+        let s = 0;
+        for (let j = 0; j < N; j++) s += P[i][j] * xVec[j];
+        next[i] = s;
+      }
+      return next;
+    }
+    function makePalette(N) {
+      const out = [];
+      for (let i = 0; i < N; i++) {
+        const hue = (210 + i * 137.5) % 360;
+        out.push(`hsl(${hue}, 62%, 52%)`);
+      }
+      return out;
+    }
+    function setPreset(name) {
+      const N = n();
+      const vals = Array(N).fill(0.5);
+      if (name === 'opposed') {
+        for (let i = 0; i < state.x; i++) vals[i] = clamp01(0.15 + 0.07 * Math.sin(i));
+        for (let i = state.x; i < N; i++) vals[i] = clamp01(0.85 + 0.07 * Math.cos(i));
+      } else if (name === 'random') {
+        for (let i = 0; i < N; i++) vals[i] = Math.random();
+      } else if (name === 'gradient') {
+        for (let i = 0; i < N; i++) vals[i] = i / Math.max(1, N - 1);
+      } else if (name === 'alternating') {
+        for (let i = 0; i < N; i++) vals[i] = i % 2 === 0 ? 0.15 : 0.85;
+      } else if (name === 'bridge_shock') {
+        for (let i = 0; i < N; i++) vals[i] = i < state.x ? 0.35 : 0.65;
+        vals[bridgeLeftIndex()] = 1.0;
+        vals[bridgeRightIndex()] = 0.0;
+      }
+      state.initialOpinions = vals.map(clamp01);
+      resetRun();
+    }
+    function resetRun() {
+      stopTimer();
+      state.t = 0;
+      state.currentBridge = state.initialOpinions.slice();
+      state.currentComplete = state.initialOpinions.slice();
+      state.historyBridge = [state.currentBridge.slice()];
+      state.historyComplete = [state.currentComplete.slice()];
+      renderAll();
+    }
+    function rebuildModel(preserveOpinions = false) {
+      const old = preserveOpinions ? state.initialOpinions.slice() : null;
+      generatePositions();
+      state.graphs.bridge = buildGraphBridge();
+      state.graphs.complete = buildGraphComplete();
+      state.graphs.bridge.P = buildP(state.graphs.bridge.adj);
+      state.graphs.complete.P = buildP(state.graphs.complete.adj);
+      state.colors = makePalette(n());
+      if (preserveOpinions && old && old.length > 0) {
+        const vals = Array(n()).fill(0.5);
+        for (let i = 0; i < vals.length; i++) vals[i] = old[Math.min(i, old.length - 1)];
+        state.initialOpinions = vals;
+      } else if (state.initialOpinions.length !== n()) {
+        setPreset(el.presetSelect.value);
+        return;
+      }
+      if (state.selected >= n()) state.selected = 0;
+      resetRun();
+    }
+    function stepOnce() {
+      state.currentBridge = applyP(state.graphs.bridge.P, state.currentBridge);
+      state.currentComplete = applyP(state.graphs.complete.P, state.currentComplete);
+      state.t += 1;
+      state.historyBridge.push(state.currentBridge.slice());
+      state.historyComplete.push(state.currentComplete.slice());
+      renderAll();
+    }
+    function stepMany(k) { for (let i = 0; i < k; i++) stepOnce(); }
+    function startTimer() {
+      stopTimer();
+      state.running = true;
+      el.playBtn.textContent = 'Pause';
+      const tick = () => {
+        if (!state.running) return;
+        stepOnce();
+        state.timer = setTimeout(tick, 1000 / state.speed);
+      };
+      tick();
+    }
+    function stopTimer() {
+      state.running = false;
+      el.playBtn.textContent = 'Play';
+      if (state.timer) clearTimeout(state.timer);
+      state.timer = null;
+    }
+    function selectNode(i) {
+      state.selected = i;
+      el.selectedName.textContent = voterLabel(i);
+      el.selectedRole.textContent = roleLabel(i);
+      el.opinionSlider.value = state.initialOpinions[i];
+      el.opinionVal.textContent = fmt(state.initialOpinions[i], 2);
+      renderGraphsOnly();
+    }
+    function setSelectedOpinion(v) {
+      state.initialOpinions[state.selected] = clamp01(v);
+      el.opinionVal.textContent = fmt(state.initialOpinions[state.selected], 2);
+      resetRun();
+    }
+    function sanityChecks() {
+      const notes = [];
+      const N = n();
+      const eps = 1e-9;
+      for (const [name, graph] of Object.entries(state.graphs)) {
+        const P = graph.P;
+        for (let i = 0; i < N; i++) {
+          const rowSum = P[i].reduce((a,b)=>a+b,0);
+          if (Math.abs(rowSum - 1) > eps) notes.push(`${name}: row ${i+1} does not sum to 1`);
+          let deg = 0;
+          for (let j = 0; j < N; j++) if (graph.adj[i][j]) deg++;
+          for (let j = 0; j < N; j++) {
+            const expected = i === j ? 1 - state.beta * deg / (N - 1) : graph.adj[i][j] ? state.beta / (N - 1) : 0;
+            if (Math.abs(P[i][j] - expected) > eps) notes.push(`${name}: incorrect weight (${i+1},${j+1})`);
+          }
+        }
+      }
+      const bridgeEdges = state.graphs.bridge.edges.filter(e => e.u < state.x && e.v >= state.x).length;
+      if (bridgeEdges !== 1) notes.push('Bridge graph does not have exactly one cross-clique edge.');
+      const NedgesComplete = state.graphs.complete.edges.length;
+      if (NedgesComplete !== N * (N - 1) / 2) notes.push('Complete graph edge count is incorrect.');
+      const mean0 = mean(state.initialOpinions);
+      const bridgeMean = mean(state.currentBridge);
+      const completeMean = mean(state.currentComplete);
+      if (Math.abs(mean0 - bridgeMean) > 1e-7 || Math.abs(mean0 - completeMean) > 1e-7) {
+        notes.push('Arithmetic mean was not preserved by synchronous updates.');
+      }
+      if (notes.length === 0) {
+        el.sanityStatus.className = 'status';
+        el.sanityStatus.textContent = 'Sanity checks passed: P is stochastic, off-diagonal weights match β/(n−1), diagonal weights match 1−βdᵢ/(n−1), and the graph constructions are correct.';
+      } else {
+        el.sanityStatus.className = 'status warn';
+        el.sanityStatus.textContent = 'Sanity check issue: ' + notes.join(' | ');
+      }
+    }
+    function renderMetrics() {
+      const N = n();
+      el.xVal.textContent = state.x;
+      el.nVal.textContent = N;
+      el.betaVal.textContent = fmt(state.beta, 2);
+      el.speedVal.textContent = state.speed;
+      el.metricT.textContent = state.t;
+      const m0 = mean(state.initialOpinions);
+      el.metricMean.textContent = fmt(m0);
+      el.metricHComplete.textContent = `${state.x}`;
+      el.metricHBridge.textContent = fmt(1 / state.x, 3);
+      el.footHComplete.innerHTML = `h(K<sub>2x</sub>) = ${state.x}`;
+      el.footHBridge.textContent = `h(bridge) = 1/${state.x}`;
+
+      const edgeW = state.beta / (N - 1);
+      const bridgeNon = 1 - state.beta * (state.x - 1) / (N - 1);
+      const bridgeEnd = 1 - state.beta * state.x / (N - 1);
+      const completeSelf = 1 - state.beta;
+
+      el.statsBridgeWeights.innerHTML = `
+        <strong>Weights</strong><br>
+        edge weight = <code>${fmt(edgeW, 4)}</code><br>
+        non-bridge self = <code>${fmt(bridgeNon, 4)}</code><br>
+        bridge-end self = <code>${fmt(bridgeEnd, 4)}</code>`;
+      el.statsCompleteWeights.innerHTML = `
+        <strong>Weights</strong><br>
+        edge weight = <code>${fmt(edgeW, 4)}</code><br>
+        self weight = <code>${fmt(completeSelf, 4)}</code><br>
+        degree = <code>${N - 1}</code>`;
+
+      const leftMean = groupMean(state.currentBridge, 0, state.x);
+      const rightMean = groupMean(state.currentBridge, state.x, N);
+      const bridgeGap = Math.abs(leftMean - rightMean);
+      el.statsBridgeDynamic.innerHTML = `
+        <strong>Current dynamics</strong><br>
+        left clique mean = <code>${fmt(leftMean)}</code><br>
+        right clique mean = <code>${fmt(rightMean)}</code><br>
+        between-group gap = <code>${fmt(bridgeGap)}</code>`;
+      el.statsCompleteDynamic.innerHTML = `
+        <strong>Current dynamics</strong><br>
+        mean absolute deviation = <code>${fmt(disagreement(state.currentComplete))}</code><br>
+        min opinion = <code>${fmt(Math.min(...state.currentComplete))}</code><br>
+        max opinion = <code>${fmt(Math.max(...state.currentComplete))}</code>`;
+    }
+    function clearSVG(svg) {
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+    }
+    function addSvgText(svg, x, y, txt, cls) {
+      const t = document.createElementNS(svgNS, 'text');
+      t.setAttribute('x', x);
+      t.setAttribute('y', y);
+      t.setAttribute('class', cls);
+      t.textContent = txt;
+      svg.appendChild(t);
+    }
+    function renderGraph(svg, graph, opinions, mode) {
+      clearSVG(svg);
+      if (mode === 'bridge') {
+        addSvgText(svg, 105, 38, 'Left clique', 'group-label');
+        addSvgText(svg, 360, 38, 'Right clique', 'group-label');
+      } else {
+        addSvgText(svg, 95, 38, 'Same voter layout; all pairs linked', 'group-label');
+      }
+      graph.edges.forEach(e => {
+        const line = document.createElementNS(svgNS, 'line');
+        const pu = state.positions[e.u], pv = state.positions[e.v];
+        line.setAttribute('x1', pu.x); line.setAttribute('y1', pu.y);
+        line.setAttribute('x2', pv.x); line.setAttribute('y2', pv.y);
+        line.setAttribute('stroke-width', e.cls === 'bridge' ? '3.2' : '1.4');
+        line.setAttribute('class', 'edge ' + e.cls);
+        svg.appendChild(line);
+      });
+      state.positions.forEach((p, i) => {
+        const g = document.createElementNS(svgNS, 'g');
+        const circle = document.createElementNS(svgNS, 'circle');
+        circle.setAttribute('cx', p.x);
+        circle.setAttribute('cy', p.y);
+        circle.setAttribute('r', 17);
+        circle.setAttribute('fill', opinionToColor(opinions[i]));
+        circle.setAttribute('stroke', '#2a3140');
+        circle.setAttribute('stroke-width', i === state.selected ? '2.4' : '1.2');
+        circle.setAttribute('class', 'node-circle');
+        circle.addEventListener('click', () => selectNode(i));
+        const title = document.createElementNS(svgNS, 'title');
+        const deg = graph.adj[i].reduce((a,b)=>a+b,0);
+        title.textContent = `${voterLabel(i)} | ${roleLabel(i)} | degree ${deg} | opinion ${fmt(opinions[i])}`;
+        circle.appendChild(title);
+        g.appendChild(circle);
+        if (i === state.selected) {
+          const ring = document.createElementNS(svgNS, 'circle');
+          ring.setAttribute('cx', p.x); ring.setAttribute('cy', p.y); ring.setAttribute('r', 21);
+          ring.setAttribute('class', 'node-ring');
+          g.appendChild(ring);
+        }
+        const txt = document.createElementNS(svgNS, 'text');
+        txt.setAttribute('x', p.x);
+        txt.setAttribute('y', p.y + 4);
+        txt.setAttribute('text-anchor', 'middle');
+        txt.setAttribute('class', 'node-label');
+        txt.textContent = i + 1;
+        g.appendChild(txt);
+        svg.appendChild(g);
+      });
+    }
+    function renderPlot(canvas, history, current, titleColor) {
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0,0,w,h);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0,0,w,h);
+      const pad = {l: 42, r: 18, t: 14, b: 28};
+      const plotW = w - pad.l - pad.r;
+      const plotH = h - pad.t - pad.b;
+
+      ctx.strokeStyle = '#d9e1ea';
+      ctx.lineWidth = 1;
+      for (let gy = 0; gy <= 4; gy++) {
+        const y = pad.t + plotH * gy / 4;
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+        const val = 1 - gy / 4;
+        ctx.fillStyle = '#6b7a8d'; ctx.font = '11px sans-serif';
+        ctx.fillText(val.toFixed(2), 6, y + 4);
+      }
+      ctx.beginPath();
+      ctx.moveTo(pad.l, pad.t); ctx.lineTo(pad.l, h - pad.b); ctx.lineTo(w - pad.r, h - pad.b); ctx.strokeStyle = '#8ea0b6'; ctx.stroke();
+      const T = Math.max(1, history.length - 1);
+      const meanTarget = mean(state.initialOpinions);
+
+      for (let i = 0; i < n(); i++) {
+        ctx.beginPath();
+        ctx.strokeStyle = state.colors[i];
+        ctx.lineWidth = i === state.selected ? 2.4 : 1.1;
+        history.forEach((vec, t) => {
+          const x = pad.l + plotW * (t / T);
+          const y = pad.t + plotH * (1 - vec[i]);
+          if (t === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+      ctx.setLineDash([5,4]);
+      ctx.strokeStyle = '#111827';
+      ctx.lineWidth = 1.4;
+      const yMean = pad.t + plotH * (1 - meanTarget);
+      ctx.beginPath(); ctx.moveTo(pad.l, yMean); ctx.lineTo(w - pad.r, yMean); ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#334155';
+      ctx.font = '12px sans-serif';
+      ctx.fillText('time t', w/2 - 18, h - 8);
+      ctx.save();
+      ctx.translate(12, h/2 + 18);
+      ctx.rotate(-Math.PI/2);
+      ctx.fillText('opinion', 0, 0);
+      ctx.restore();
+      ctx.fillStyle = titleColor || '#24364e';
+      ctx.fillText(`mean = ${fmt(meanTarget)} (dashed)`, w - 150, 16);
+      ctx.fillStyle = '#64748b';
+      ctx.fillText(`t = ${state.t}`, pad.l + 8, 16);
+      ctx.fillText(`disagreement = ${fmt(disagreement(current))}`, pad.l + 70, 16);
+    }
+    function renderGraphsOnly() {
+      renderGraph(el.graphBridge, state.graphs.bridge, state.currentBridge, 'bridge');
+      renderGraph(el.graphComplete, state.graphs.complete, state.currentComplete, 'complete');
+    }
+    function renderAll() {
+      renderMetrics();
+      renderGraphsOnly();
+      renderPlot(el.plotBridge, state.historyBridge, state.currentBridge, '#264377');
+      renderPlot(el.plotComplete, state.historyComplete, state.currentComplete, '#264377');
+      sanityChecks();
+    }
+
+    el.xSlider.addEventListener('input', e => {
+      state.x = parseInt(e.target.value, 10);
+      rebuildModel(false);
+    });
+    el.betaSlider.addEventListener('input', e => {
+      state.beta = parseFloat(e.target.value);
+      rebuildModel(true);
+    });
+    el.speedSlider.addEventListener('input', e => {
+      state.speed = parseInt(e.target.value, 10);
+      renderMetrics();
+      if (state.running) startTimer();
+    });
+    el.applyPresetBtn.addEventListener('click', () => setPreset(el.presetSelect.value));
+    el.playBtn.addEventListener('click', () => { state.running ? stopTimer() : startTimer(); });
+    el.stepBtn.addEventListener('click', () => { stopTimer(); stepOnce(); });
+    el.step10Btn.addEventListener('click', () => { stopTimer(); stepMany(10); });
+    el.resetRunBtn.addEventListener('click', () => resetRun());
+    el.resetAllBtn.addEventListener('click', () => setPreset(el.presetSelect.value));
+    el.opinionSlider.addEventListener('input', e => setSelectedOpinion(parseFloat(e.target.value)));
+
+    state.initialOpinions = [];
+    rebuildModel(false);
+    selectNode(0);
+  </script>
+</body>
+</html>
